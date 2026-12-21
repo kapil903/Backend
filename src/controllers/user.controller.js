@@ -201,8 +201,62 @@ const logoutUser = asyncHandler(async (req, res) => {
         });
 });
 
+const refreshAccessToken = asyncHandler(async (req, res) => {
+    // 1. Get refresh token from cookie
+    const incomingRefreshToken = req.cookies?.refreshToken;
+
+    if (!incomingRefreshToken) {
+        throw new APIError(401, "Refresh token is required");
+    }
+
+    // 2. Verify refresh token
+    const decodedToken = jwt.verify(
+        incomingRefreshToken,
+        process.env.REFRESH_TOKEN_SECRET
+    );
+
+    // 3. Find user in database
+    const user = await User.findById(decodedToken._id);
+
+    if (!user) {
+        throw new APIError(401, "Invalid refresh token");
+    }
+
+    // 4. Check refresh token stored in MongoDB
+    if (user.refreshToken !== incomingRefreshToken) {
+        throw new APIError(401, "Refresh token is expired or used");
+    }
+
+    // 5. Generate new access and refresh tokens
+    const newAccessToken = user.generateAccessToken();
+    const newRefreshToken = user.generateRefreshToken();
+
+    // 6. Update refresh token in database
+    user.refreshToken = newRefreshToken;
+
+    await user.save({ validateBeforeSave: false });
+
+    // 7. Cookie options
+    const options = {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === "production",
+        sameSite: "strict"
+    };
+
+    // 8. Send new tokens
+    return res
+        .status(200)
+        .cookie("refreshToken", newRefreshToken, options)
+        .json({
+            success: true,
+            accessToken: newAccessToken,
+            message: "Access token refreshed successfully"
+        });
+});
+
 export {
     registerUser,
     loginUser, 
-    logoutUser
+    logoutUser,
+    refreshAccessToken
 };

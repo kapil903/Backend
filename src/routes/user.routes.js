@@ -24,4 +24,10 @@ router.route("/register",
 router.route("/login").post(loginUser)
 
 router.route("/logout").post(verifyJWT, logoutUser)
+
+router.post("/change-password", verifyJWT, changeCurrentPassword);
+
+router.get("/current-user", verifyJWT, getCurrentUser);
+
+
 export default router
